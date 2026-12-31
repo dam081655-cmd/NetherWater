@@ -12,7 +12,7 @@ A native LeviLauncher (Android) mod that lets you place water from a water bucke
 | Launcher | LeviLauncher for Android |
 | Mode | **Single player** only |
 
-Other game versions are not supported. The mod checks the original bytes of the function it patches and changes nothing if they do not match.
+Only 26.70 is confirmed. On other versions the mod searches for the function by its byte pattern and patches it only if there is exactly one match. This is untested, and it changes nothing if the search fails.
 
 ## Installation
 
@@ -35,7 +35,8 @@ The mod shows no on-screen text. Messages are written to the log, in Indonesian.
 |---|---|
 | `patch getter aktif, coba taruh air di Nether` | Patch applied |
 | `patch dimatikan` | Original instruction restored |
-| `byte tidak cocok, tidak diubah (butuh 26.70)` | Different game version, nothing changed |
+| `pencarian pola, hasil = N` | 26.70 address did not match; N matches found by pattern search |
+| `fungsi tidak ditemukan, tidak diubah` | No unique match, nothing changed |
 | `patch gagal, errno = ...` | The system refused the code change |
 | `libminecraftpe.so tidak ditemukan` | The game library is not loaded |
 
@@ -76,4 +77,4 @@ The mod uses the Preloader API from [LiteLDev/preloader-android](https://github.
 
 - Not tested in multiplayer, Realms or servers, and not intended for them.
 - Everything that calls the patched function is affected, which may include lava flow. This has not been checked.
-- A game update will almost certainly move the addresses, so they will need to be found again.
+- A game update can change the function or the object layout. The pattern search then fails or may no longer be correct.

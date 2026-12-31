@@ -2,14 +2,18 @@
 #include <sys/mman.h>
 #include <unistd.h>
 
+#include <algorithm>
 #include <atomic>
 #include <cerrno>
 #include <chrono>
 #include <cstdint>
 #include <cstring>
+#include <iterator>
 #include <mutex>
 #include <string>
 #include <thread>
+#include <utility>
+#include <vector>
 
 #include <pl/Mod.hpp>
 #include <pl/ModMenu.hpp>
@@ -21,8 +25,12 @@ constexpr const char *kModuleId = "nether_water.module";
 
 // Minecraft 26.70 arm64. Fungsi pembaca byte +0x178: ldrb w0,[x0,#0x178]; ret
 constexpr std::uintptr_t kGetterRva = 0x1049f5d0;
-// Isi asli mulai dari getter (getter lalu setter), untuk cek versi.
-constexpr std::uint32_t kExpected[] = {0x3945e000, 0xd65f03c0, 0x3905e001, 0xd65f03c0};
+// Isi asli mulai dari getter: 3 pasang getter/setter (+0x178, +0x179, +0x17a).
+// Dipakai untuk cek alamat dan untuk mencari ulang kalau alamatnya pindah.
+constexpr std::uint32_t kExpected[] = {
+    0x3945e000, 0xd65f03c0, 0x3905e001, 0xd65f03c0,
+    0x3945e400, 0xd65f03c0, 0x3905e401, 0xd65f03c0,
+    0x3945e800, 0xd65f03c0, 0x3905e801, 0xd65f03c0};
 constexpr std::uint32_t kPatched = 0x2a1f03e0; // mov w0, wzr (selalu false)
 
 std::atomic<std::uint32_t *> gTarget{nullptr};
@@ -55,28 +63,63 @@ void apply() {
     status(on ? "patch getter aktif, coba taruh air di Nether" : "patch dimatikan");
 }
 
-std::uintptr_t findMinecraft() {
+struct Library {
     std::uintptr_t base = 0;
+    std::vector<std::pair<std::uint32_t *, std::size_t>> code; // awal, jumlah instruksi
+};
+
+Library findMinecraft() {
+    Library library;
     dl_iterate_phdr(
         [](dl_phdr_info *info, std::size_t, void *out) {
             if (!info->dlpi_name || !std::strstr(info->dlpi_name, "libminecraftpe.so")) return 0;
-            *static_cast<std::uintptr_t *>(out) = info->dlpi_addr;
+            auto &found = *static_cast<Library *>(out);
+            found.base = info->dlpi_addr;
+            for (int i = 0; i < info->dlpi_phnum; ++i) {
+                const auto &header = info->dlpi_phdr[i];
+                if (header.p_type == PT_LOAD && (header.p_flags & PF_X))
+                    found.code.emplace_back(
+                        reinterpret_cast<std::uint32_t *>(info->dlpi_addr + header.p_vaddr),
+                        header.p_memsz / sizeof(std::uint32_t));
+            }
             return 1;
         },
-        &base);
-    return base;
+        &library);
+    return library;
+}
+
+std::uint32_t *findGetter(const Library &library) {
+    constexpr std::size_t length = std::size(kExpected);
+    // Coba alamat 26.70 dulu (sudah terbukti).
+    auto *known = reinterpret_cast<std::uint32_t *>(library.base + kGetterRva);
+    for (const auto &[begin, count] : library.code)
+        if (known >= begin && known + length <= begin + count &&
+            std::memcmp(known, kExpected, sizeof(kExpected)) == 0)
+            return known;
+    // Versi lain: cari polanya, dan hanya pakai kalau cuma ada satu.
+    std::uint32_t *found = nullptr;
+    int total = 0;
+    for (const auto &[begin, count] : library.code) {
+        auto *end = begin + count;
+        for (auto *p = begin;
+             (p = std::search(p, end, std::begin(kExpected), std::end(kExpected))) != end; ++p) {
+            found = p;
+            ++total;
+        }
+    }
+    status("pencarian pola, hasil = " + std::to_string(total));
+    return total == 1 ? found : nullptr;
 }
 
 void install() {
-    std::uintptr_t base = 0;
-    for (int i = 0; i < 600 && !(base = findMinecraft()); ++i)
+    Library library;
+    for (int i = 0; i < 600 && !(library = findMinecraft()).base; ++i)
         std::this_thread::sleep_for(std::chrono::milliseconds(100));
-    if (!base) return status("libminecraftpe.so tidak ditemukan");
+    if (!library.base) return status("libminecraftpe.so tidak ditemukan");
     std::this_thread::sleep_for(std::chrono::seconds(1));
 
-    auto *target = reinterpret_cast<std::uint32_t *>(base + kGetterRva);
-    if (std::memcmp(target, kExpected, sizeof(kExpected)) != 0)
-        return status("byte tidak cocok, tidak diubah (butuh 26.70)");
+    auto *target = findGetter(library);
+    if (!target) return status("fungsi tidak ditemukan, tidak diubah");
     gTarget = target;
     apply();
 }
