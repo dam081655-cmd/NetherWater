@@ -1,5 +1,10 @@
 name: build
-on: [push, workflow_dispatch]
+on:
+  push:
+    paths-ignore: ['**.md']
+  workflow_dispatch:
+permissions:
+  contents: write
 jobs:
   build:
     runs-on: ubuntu-latest
@@ -14,3 +19,13 @@ jobs:
         with:
           name: nether_water
           path: build/nether_water.levipack
+      - name: Release
+        if: github.ref_name == github.event.repository.default_branch
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: build-${{ github.run_number }}
+        run: |
+          gh release create "$TAG" build/nether_water.levipack \
+            --target "$GITHUB_SHA" --title "Nether Water $TAG" \
+            --notes "Build otomatis (eksperimen), Minecraft 26.70 arm64." \
+          || gh release upload "$TAG" build/nether_water.levipack --clobber

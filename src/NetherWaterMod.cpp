@@ -16,6 +16,9 @@ namespace {
 
 constexpr const char *kModuleId = "nether_water.module";
 
+// Byte yang dibaca fungsi 0x1049f5d0 sebelum jalur partikel uap (masih diuji).
+constexpr std::size_t kEvapFlag = 0x178;
+
 // Non-trivial destructor: returned through x8, like the game's shared_ptr.
 struct SharedResult {
     std::uint8_t *object;
@@ -53,8 +56,9 @@ SharedResult ctorDetour(void *a, void *b, void *c, void *d) {
     } else if (object[offsets::kFlagOff] != 0 || object[offsets::kFlagOn] != 1) {
         status("nilai flag tidak sesuai, tidak diubah");
     } else {
-        object[offsets::kFlagOn] = 0;
-        status("patch Nether terpasang, coba taruh air");
+        int before = object[kEvapFlag];
+        if (before == 1) object[kEvapFlag] = 0;
+        status("flag 0x178 awal = " + std::to_string(before) + ", coba taruh air");
     }
     return result;
 }
