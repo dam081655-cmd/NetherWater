@@ -1,0 +1,8 @@
+{
+  "type": "preload-native",
+  "name": "Nether Water",
+  "author": "bro",
+  "version": "0.1.0",
+  "entry": "libnether_water.so",
+  "minecraft_versions": []
+}
