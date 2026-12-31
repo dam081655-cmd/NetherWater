@@ -1,80 +1,79 @@
 # Nether Water
 
-Mod native LeviLauncher (Android) supaya air dari water bucket bisa ditaruh di Nether tanpa menguap.
+A native LeviLauncher (Android) mod that lets you place water from a water bucket in the Nether without it evaporating.
 
-> **Status: eksperimen.** Patch byte `0x178` belum dikonfirmasi berhasil di dalam game.
+> **Status: working** on Minecraft 26.70 arm64: water from a bucket can be placed in the Nether without evaporating. Effects on lava, ice and other mechanics have not been checked.
 
-## Kebutuhan
+## Requirements
 
-| Item | Keterangan |
+| Item | Details |
 |---|---|
 | Game | Minecraft Bedrock **26.70**, arm64 |
-| Launcher | LeviLauncher Android |
-| Mode | **Single player** saja |
+| Launcher | LeviLauncher for Android |
+| Mode | **Single player** only |
 
-Versi game lain tidak didukung. Mod mengecek byte awal fungsi yang di-hook, dan tidak memasang hook kalau tidak cocok.
+Other game versions are not supported. The mod checks the original bytes of the function it patches and changes nothing if they do not match.
 
-## Cara pasang
+## Installation
 
-1. Ambil paket mod dari hasil build GitHub Actions.
-2. Impor lewat menu mod di LeviLauncher.
-3. Tutup game sepenuhnya, lalu buka lagi.
-4. Masuk world, pergi ke Nether, coba taruh air.
+1. Download `nether_water.levipack` from this repository's **Releases** tab.
+2. Import it through the LeviLauncher mod menu.
+3. Close the game completely, then open it again.
+4. Enter a world, go to the Nether and try placing water.
 
-Cadangkan world sebelum mencoba.
+Back up your world first.
 
-## Cara pakai
+## Usage
 
-Modul bernama **Nether Water (eksperimen)** di mod menu, aktif secara default. Setelah menyalakan atau mematikan, keluar lalu masuk lagi ke world.
+The module is called **Nether Water (eksperimen)** in the mod menu and is enabled by default. Disabling it restores the original instruction.
 
-## Arti pesan di layar
+## Log messages
 
-| Pesan | Arti |
+The mod shows no on-screen text. Messages are written to the log, in Indonesian.
+
+| Message | Meaning |
 |---|---|
-| `hook siap, masuk world lalu ke Nether` | Hook terpasang |
-| `flag 0x178 awal = 1, coba taruh air` | Flag ditemukan bernilai 1 dan diubah ke 0 |
-| `flag 0x178 awal = 0, coba taruh air` | Tidak ada yang diubah, dugaan offset kemungkinan salah |
-| `versi game tidak cocok (butuh 26.70)` | Versi game berbeda |
-| `objek tidak cocok, tidak diubah` | Objek yang dibuat bukan NetherDimension yang diharapkan |
-| `nilai flag tidak sesuai, tidak diubah` | Byte `0x176`/`0x177` tidak sesuai harapan |
-| `libminecraftpe.so tidak ditemukan` | Library game belum atau tidak termuat |
-| `hook gagal` | Preloader tidak bisa memasang hook |
+| `patch getter aktif, coba taruh air di Nether` | Patch applied |
+| `patch dimatikan` | Original instruction restored |
+| `byte tidak cocok, tidak diubah (butuh 26.70)` | Different game version, nothing changed |
+| `patch gagal, errno = ...` | The system refused the code change |
+| `libminecraftpe.so tidak ditemukan` | The game library is not loaded |
 
-## Cara kerja
+## How it works
 
-1. Mod meng-hook constructor `NetherDimension`.
-2. Setelah constructor asli selesai, mod memeriksa vtable dan flag objeknya.
-3. Byte `object+0x178` diubah dari 1 ke 0.
-
-## Catatan teknis (26.70 arm64, alamat RVA)
-
-| Alamat / offset | Keterangan | Status |
-|---|---|---|
-| `0x7ff8320` | Constructor NetherDimension | Hook sudah terbukti jalan |
-| `0x139efc18` | Vtable utama NetherDimension | Dipakai untuk validasi objek |
-| `0x1008f4ac` | Fungsi yang memakai partikel uap bucket | Dari analisis disassembly |
-| `0x1049f5d0` | Membaca byte `+0x178` sebelum jalur uap | Dari analisis disassembly |
-| `+0x178` | Diduga penanda "air menguap" | **Belum diuji** |
-| `+0x177` | Sudah dicoba diubah ke 0 | Air tetap menguap |
-
-## Struktur repo
+The function at `0x1049f5d0` reads the byte at `+0x178`, which is used to decide whether water evaporates. The mod replaces one instruction (4 bytes) so that it always returns `false`:
 
 ```
-.github/workflows/build.yml   Build otomatis
-src/NetherWaterMod.cpp        Kode mod
-src/GameOffsets.hpp           Alamat dan offset game
-CMakeLists.txt                Konfigurasi build
-manifest.json                 Info mod
+ldrb w0, [x0, #0x178]   ->   mov w0, wzr
 ```
 
-## Build
+## Technical notes (26.70 arm64, RVA addresses)
 
-Build dilakukan di GitHub Actions, tidak perlu PC. Commit dan push perubahan, lalu buka tab **Actions** untuk melihat hasilnya.
+| Address / offset | Description |
+|---|---|
+| `0x1049f5d0` | Patched getter (confirmed working) |
+| `0x1008f4ac` | Bucket function that calls it before the evaporation particles |
+| `+0x178` | Byte read by the getter; still 0 when the constructor returns |
+| `+0x177` | Not the evaporation flag (tested) |
 
-Hook memakai Preloader API dari [LiteLDev/preloader-android](https://github.com/LiteLDev/preloader-android), commit `cc08b40a31471d3e2dedb267f5f17b28da2b0604`.
+## Repository layout
 
-## Batasan
+```
+.github/workflows/build.yml   Automated build and release
+src/NetherWaterMod.cpp        Mod source
+src/GameOffsets.hpp           Old offsets, no longer used
+CMakeLists.txt                Build configuration
+manifest.json                 Mod info
+```
 
-- Belum diuji di multiplayer, Realms, atau server, dan tidak ditujukan untuk itu.
-- Flag yang diubah mungkin memengaruhi hal lain, misalnya aliran lava di Nether. Belum diperiksa.
-- Update game hampir pasti mengubah alamat, jadi offset harus dicari ulang.
+## Building
+
+The mod is built with GitHub Actions, so no PC is needed. Commit and push your changes, then check the **Actions** tab. Builds from the default branch are published to **Releases** automatically.
+
+The mod uses the Preloader API from [LiteLDev/preloader-android](https://github.com/LiteLDev/preloader-android), commit `cc08b40a31471d3e2dedb267f5f17b28da2b0604`.
+
+## Limitations
+
+- Not tested in multiplayer, Realms or servers, and not intended for them.
+- Everything that calls the patched function is affected, which may include lava flow. This has not been checked.
+- A game update will almost certainly move the addresses, so they will need to be found again.

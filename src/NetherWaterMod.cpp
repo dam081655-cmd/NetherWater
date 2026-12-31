@@ -33,14 +33,6 @@ std::mutex gLock;
 void status(const std::string &text) {
     if (auto *mod = ll::mod::NativeMod::current()) mod->getLogger().info("{}", text);
     pl::log::Logger::getOrCreate("NetherWater").info("{}", text);
-    pl::modmenu::DrawCommand command;
-    command.type = pl::modmenu::DrawCommandType::Text;
-    command.x = 20;
-    command.y = 200;
-    command.size = 30;
-    command.color = 0xFFFFFF00U;
-    command.text = "NetherWater: " + text;
-    pl::modmenu::submitDrawCommands(kModuleId, {&command, 1});
 }
 
 bool writeInstruction(std::uint32_t *address, std::uint32_t value) {
